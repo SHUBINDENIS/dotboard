@@ -1,0 +1,504 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dotboard</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="A dashboard for dots. See what yours is waiting for and answer everything in one go.">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-RJa5fiWTNVPzQBXPQ0/nGM/RAB6I1jPokO0F1/dA7Jw='; script-src 'sha256-1a+SIXOudWa54iSkXAyYCEjMsmfk15HhA/Mb3lPxsv4=' 'sha256-I/xUAPGBzHwQi1ba5hUCsluYd4nQQGMLYsig3RQ2wBQ='; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="data:,">
+<style>
+:root{
+  --page:#fff;--ink:#000;--quiet:#595959;--dot:#ffcb05;
+  --edge:clamp(1.25rem,5vw,4rem);
+  --voice:ui-rounded,"SF Pro Rounded","Arial Rounded MT Bold",system-ui,sans-serif;
+  --plain:ui-rounded,system-ui,sans-serif;
+  --squash:cubic-bezier(.3,1.4,.5,1);
+}
+@media(prefers-color-scheme:dark){:root{--page:#000;--ink:#fff;--quiet:#adadad}}
+*{box-sizing:border-box;margin:0}
+html{-webkit-text-size-adjust:100%}
+body{background:var(--page);color:var(--ink);font:500 1.0625rem/1.45 var(--plain);overflow-x:clip;overflow-wrap:anywhere}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+ol,ul{list-style:none;padding:0}
+:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+[hidden]{display:none!important}
+.unseen{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+
+header{position:relative;z-index:2;display:flex;flex-wrap:wrap;align-items:baseline;gap:.2rem 1rem;padding:1.1rem var(--edge) .6rem}
+.word{font:800 1.6rem/1 var(--voice);letter-spacing:-.03em}
+.word a{color:inherit;text-decoration:none}
+.word i{display:inline-block;width:.66em;height:.66em;margin:0 .03em;border-radius:50%;vertical-align:-.06em;
+  background:radial-gradient(circle at 33% 42%,#000 0 12%,#0000 14%),radial-gradient(circle at 67% 42%,#000 0 12%,#0000 14%),var(--dot)}
+
+/* A dot. Its size is the message: it swells around everything it needs from you. */
+.dot{position:relative;overflow-x:clip;padding:0 var(--edge)}
+.ball{position:absolute;border-radius:50%;background:var(--dot)}
+.face{position:absolute;left:50%;display:flex;gap:.55em;transform:translate(-50%,-50%);font-size:16px}
+.eye{position:relative;width:3.3em;height:4.1em;border-radius:50%;background:#fff;overflow:hidden}
+.eye::before{content:"";position:absolute;inset:22% 20%;border-radius:50%;background:#000;transform:translate(var(--x,0),var(--y,0))}
+.busy .eye{clip-path:inset(27% 0 0)}
+.calm .eye,.asleep .eye{height:1.5em;margin-top:1.3em;border-radius:50% 50% 0 0/100% 100% 0 0;background:none;border:.62em solid #000;border-bottom:0}
+.asleep .eye{border-radius:0 0 50% 50%/0 0 100% 100%;border:.62em solid #000;border-top:0}
+.calm .eye::before,.asleep .eye::before{content:none}
+.core{position:relative;max-width:31rem;margin-block:var(--bleed,0)}
+.room{height:3.4rem}
+.dot:not(.asks) .core{margin-top:1rem}
+.dot+.dot{padding-top:2.5rem}
+.dot:not(.asks) .room{width:6.5rem;height:6.5rem;margin-bottom:1.4rem}
+.dot:not(.asks) .face{font-size:9.5px}
+.says{font:800 clamp(2.7rem,12.5vw,4.4rem)/.96 var(--voice);letter-spacing:-.035em;text-wrap:balance}
+.dot:not(.asks) .says{font-size:clamp(2.2rem,9.5vw,3.4rem);line-height:1.04}
+.asks .core{color:#000}
+.asks .core :focus-visible{outline-color:#000}
+.hint{margin-top:.8rem;color:var(--quiet)}
+
+.needs{display:grid;gap:1.6rem;margin-top:1.7rem}
+.ask{font:700 clamp(1.25rem,5.2vw,1.6rem)/1.22 var(--voice);letter-spacing:-.01em;text-wrap:pretty}
+.choices{display:flex;flex-wrap:wrap;gap:.55rem;margin-top:.8rem}
+.choice{min-height:2.9rem;padding:.5rem 1rem;border:0;border-radius:9rem;background:#fff;color:#000;font:700 1.0625rem/1.2 var(--voice)}
+.choice:hover,.choice:active{background:#000;color:#fff}
+.other{background:none;box-shadow:inset 0 0 0 2px #000}
+.choices input{flex:1 1 11rem;min-width:0;min-height:2.9rem;padding:.4rem 1.1rem;border:0;border-radius:9rem;background:#fff;color:#000}
+.given{font-size:1.0625rem;line-height:1.35}
+.given b{font-weight:800}
+.again{padding:.2rem 0;border:0;background:none;text-decoration:underline;text-underline-offset:.18em}
+
+.rest{position:relative;display:grid;gap:2.2rem;max-width:31rem;padding:1.6rem 0 3rem}
+.rest:empty{display:none}
+h3{font:800 1.3rem/1.2 var(--voice);letter-spacing:-.015em;margin-bottom:.8rem}
+.trail{display:grid;gap:.65rem}
+.trail li{display:grid;grid-template-columns:.85rem 1fr;gap:.85rem}
+.trail li::before{content:"";width:.85rem;height:.85rem;margin-top:.32em;border-radius:50%;border:.2rem solid var(--dot)}
+.finished li::before{background:var(--dot)}
+.reply p{padding-left:1rem;border-left:.35rem solid var(--dot);white-space:pre-line}
+.send{display:flex;flex-wrap:wrap;align-items:center;gap:.8rem 1.4rem;margin-top:1.1rem}
+.act{display:inline-block;min-height:3.1rem;padding:.7rem 1.5rem;border:0;border-radius:9rem;background:var(--ink);color:var(--page);font:700 1.0625rem/1.4 var(--voice);text-decoration:none}
+.act:hover{background:var(--dot);color:#000}
+.quiet{color:var(--quiet)}
+
+.start{padding:2.5rem var(--edge) 0;max-width:calc(38rem + 2*var(--edge))}
+.start h2{font:800 clamp(1.9rem,7.5vw,2.8rem)/1 var(--voice);letter-spacing:-.03em;margin-bottom:.9rem;text-wrap:balance}
+.steps{display:grid;gap:1.7rem;margin:1.8rem 0 2.4rem;counter-reset:step}
+.start .act{margin-top:1rem}
+.steps>li{display:grid;grid-template-columns:2.1rem 1fr;gap:.9rem;counter-increment:step}
+.steps>li::before{content:counter(step);display:grid;place-items:center;width:2.1rem;height:2.1rem;border-radius:50%;background:var(--dot);color:#000;font:800 1.05rem/1 var(--voice)}
+summary{margin-top:.9rem;cursor:pointer;text-decoration:underline;text-underline-offset:.18em}
+.start pre{margin-top:.8rem;padding:1rem 1.1rem;border:2px solid var(--ink);border-radius:1.1rem;font:500 .95rem/1.5 var(--plain);white-space:pre-wrap}
+.start label{display:block;font:700 1.0625rem/1.4 var(--voice)}
+.start textarea{display:block;width:100%;min-height:7.5rem;margin-top:.6rem;padding:.9rem 1.1rem;border:2px solid var(--ink);border-radius:1.1rem;background:none;font-size:1rem;resize:vertical}
+.wrong{margin-top:.6rem;font-weight:700}
+footer{padding:3rem var(--edge) 2.5rem;max-width:calc(38rem + 2*var(--edge));color:var(--quiet);font-size:.95rem}
+footer a{color:inherit}
+
+@media(min-width:62rem){
+  /* The question column never changes width: the ball is measured from it, so it must not measure the ball back. */
+  .dot{display:grid;grid-template-columns:30rem minmax(0,27rem);gap:0 11rem;align-items:center;padding-left:max(9rem,calc((100vw - 58rem)/2 - 3rem))}
+  .rest{padding-block:2rem}
+  .start,footer{margin-left:calc(max(9rem,(100vw - 58rem)/2 - 3rem) - var(--edge))}
+}
+@media(prefers-reduced-motion:no-preference){
+  .ball{transition:left .55s var(--squash),top .55s var(--squash),width .55s var(--squash),height .55s var(--squash)}
+  .ball.still{transition:none}
+  .face{transition:font-size .55s var(--squash),top .55s var(--squash)}
+  .eye::before{transition:transform .18s ease-out}
+  .asks .eye,.busy .eye{animation:blink 6s infinite}
+}
+@keyframes blink{0%,96.5%,100%{transform:none}98%{transform:scaleY(.06)}}
+</style>
+</head>
+<body>
+<header>
+  <h1 class="word"><a href="#" aria-label="Dotboard">d<i></i>tb<i></i>ard</a></h1>
+  <p class="quiet" data-say="tagline"></p>
+</header>
+<main id="board"></main>
+<p id="news" class="unseen" role="status"></p>
+<section id="start" class="start">
+  <h2 data-say="startTitle"></h2>
+  <p data-say="startWhy"></p>
+  <ol class="steps">
+    <li><div><p data-say="step1"></p><button id="copy-instruction" class="act" type="button" data-say="copyInstruction"></button>
+      <details><summary data-say="readInstruction"></summary><pre id="instruction"></pre></details></div></li>
+    <li><p data-say="step2"></p></li>
+    <li><p data-say="step3"></p></li>
+  </ol>
+  <form id="paste">
+    <label for="text" data-say="pasteLabel"></label>
+    <textarea id="text" spellcheck="false" autocomplete="off"></textarea>
+    <p id="wrong" class="wrong" role="alert" hidden></p>
+    <button class="act" data-say="showBoard"></button>
+  </form>
+</section>
+<footer><p data-say="footer"></p><p><a href="https://github.com/SHUBINDENIS/dotboard" rel="noreferrer" data-say="source"></a></p></footer>
+<noscript><p class="start">Dotboard reads your board inside this page, so it needs JavaScript. Nothing is sent to a server.</p></noscript>
+
+<script id="logic">
+'use strict';
+// Everything that can be decided without a page. Tests run this block on its own.
+const COLOURS={yellow:'#ffcb05',pink:'#ff8fb5',blue:'#62b2ff',green:'#4fcf7c',purple:'#b79aff',orange:'#ff9440',red:'#ff7a6b'};
+const COLOUR_NAMES=[['yellow',/^(yellow|gold|ж[её]лт|золот)/i],['pink',/^(pink|роз)/i],['blue',/^(blue|син|голуб)/i],['green',/^(green|зел[её]н)/i],
+  ['purple',/^(purple|violet|фиолет|сирен|лилов)/i],['orange',/^(orange|оранж)/i],['red',/^(red$|красн)/i]];
+const MARKS=[['needs',/^[?？]\s*/],['doing',/^(?:~|>|\.{3}|…)\s*/],['done',/^(?:\.|✓|✔|✅)\s*(?=\D|$)/]];
+const LIMIT={text:20000,dots:12,lines:60,answers:4};
+const OLD_MS=24*60*60*1000;
+
+const russian=text=>/[а-яё]/i.test(text);
+function readMark(line){
+  // Chat apps like to turn plain lines into lists, so a bullet or a number before the mark is fine.
+  const text=line.replace(/^\s*(?:[-*•]|\d+[.)])\s+(?=[?？~>.…✓✔✅])/,'').trim();
+  for(const [kind,mark] of MARKS)if(mark.test(text)){
+    const rest=text.replace(mark,'').replace(/\*\*|`/g,'').trim();
+    return rest?{kind,text:rest}:null;
+  }
+  return null;
+}
+function readTime(part){
+  const m=/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})$/.exec(part);
+  if(!m)return null;
+  const [year,month,day,hour,minute]=m.slice(1).map(Number),time=new Date(year,month-1,day,hour,minute);
+  return time.getMonth()===month-1&&time.getDate()===day&&hour<24&&minute<60?time.getTime():null;
+}
+function pickColour(name){
+  let sum=0;
+  for(const letter of name)sum=(sum*31+letter.codePointAt(0))%9973;
+  return Object.keys(COLOURS)[sum%Object.keys(COLOURS).length];
+}
+function readHeader(line){
+  const parts=line.replace(/^#+\s*/,'').replace(/\*\*|`/g,'').replace(/[:：]\s*$/,'').split(',').map(part=>part.trim()).filter(Boolean);
+  const dot={name:(parts.shift()||'').slice(0,40),colour:null,time:null,needs:[],doing:[],done:[]};
+  for(const part of parts){
+    const colour=COLOUR_NAMES.find(([,names])=>names.test(part));
+    if(colour)dot.colour=colour[0];
+    else dot.time=readTime(part)??dot.time;
+  }
+  dot.colour??=pickColour(dot.name);
+  return dot;
+}
+function readNeed(text){
+  const m=/^(.*?)\s*\[([^\[\]]+)\]\s*$/.exec(text);
+  const answers=m?[...new Set(m[2].split('/').map(answer=>answer.trim()).filter(Boolean))].slice(0,LIMIT.answers):[];
+  return m&&m[1]?{text:m[1],answers}:{text,answers:[]};
+}
+// A board is plain text: a line with the dot's name, then lines that start with ?, ~ or a full stop.
+function readBoard(text){
+  const lines=String(text).slice(0,LIMIT.text).split(/\r?\n/).map(line=>line.trim().replace(/^```.*/,''));
+  const dots=[];
+  let last=null;
+  lines.forEach((line,i)=>{
+    if(!line){last=null;return;}
+    const item=readMark(line);
+    if(item){
+      if(!dots.length)dots.push(readHeader(''));
+      const dot=dots.at(-1),list=dot[item.kind];
+      last=list.length<LIMIT.lines?{list,kind:item.kind}:null;
+      if(last)list.push(item.kind==='needs'?readNeed(item.text):item.text);
+      return;
+    }
+    // A name is a short line right above a marked one. Anything else is chat around the board.
+    const next=lines.slice(i+1).find(Boolean);
+    const named=next&&readMark(next)&&!/[.!?…]$/.test(line)&&line.split(',')[0].trim().split(/\s+/).length<=3;
+    if(named&&dots.length<LIMIT.dots){dots.push(readHeader(line));last=null;}
+    else if(last){
+      const more=last.list.pop();
+      last.list.push(last.kind==='needs'?readNeed(more.text+(more.answers.length?` [${more.answers.join(' / ')}]`:'')+' '+line):more+' '+line);
+    }
+  });
+  return dots.filter(dot=>dot.needs.length||dot.doing.length||dot.done.length)
+    .map((dot,i)=>({dot,i})).sort((a,b)=>Boolean(b.dot.needs.length)-Boolean(a.dot.needs.length)||a.i-b.i).map(({dot})=>dot);
+}
+// The board travels in the part of the address after #, which browsers never send to a server.
+function fromLink(hash){
+  const decode=text=>{try{return decodeURIComponent(text);}catch{return text.replace(/%0A/gi,'\n').replace(/%20/g,' ');}};
+  const text=decode(hash.replace(/^#/,'').replace(/\+/g,' '));
+  // Some chat apps encode a link that is already encoded.
+  return !text.includes('\n')&&/%0A/i.test(text)?decode(text):text;
+}
+const toLink=(page,text)=>page+'#'+encodeURIComponent(text.trim()).replace(/%20/g,'+');
+const isOld=(dot,now)=>dot.time!==null&&now-dot.time>OLD_MS;
+function writeReply(dot,given,say){
+  return [...given].map(([need,answer])=>need.text+'\n'+say.answer+' '+answer).join('\n\n');
+}
+
+const SAY={
+  en:{
+    yourDot:'Your dot',needs:name=>name+' needs you',goOn:name=>name+' can go on',fine:name=>name+' is fine without you',
+    old:age=>'This board is '+age+' old',askNew:'Ask for a new one before you act on it.',
+    doing:'On it',done:'Finished',was:'Was waiting for you',yes:'Yes',no:'No',did:'Done',later:'Not now',
+    other:'Something else',otherLabel:'Your own answer',ok:'OK',change:'Change',reply:'Your answers',answer:'My answer:',
+    copy:'Copy answers',copied:name=>'Copied. Paste it in your chat with '+name+'.',selected:'Selected. Copy it by hand.',
+    left:n=>n===1?'1 question left':n+' questions left',all:'All answered',written:age=>'Written '+age+' ago',
+    age:minutes=>minutes<60?minutes+' min':minutes<2880?Math.floor(minutes/60)+' h':Math.floor(minutes/1440)+' days',
+    tagline:'See what your dot is waiting for. This one is an example.',
+    startTitle:'Make one for your dot',
+    startWhy:'A dot stops when it needs your word, and its question waits inside a task. Dotboard puts every question on one page and turns your taps into one reply.',
+    step1:'Send this instruction to your dot. Once is enough.',copyInstruction:'Copy the instruction',copiedInstruction:'Copied. Send it to your dot.',readInstruction:'Read it first',
+    step2:'Say “board” when you want to look. Your dot answers with a link to a page like this one.',
+    step3:'Tap your answers, copy them and send them back.',
+    pasteLabel:'Did you get text instead of a link? Paste it here.',showBoard:'Show the board',
+    wrong:'There is no board in this text. Its lines should start with ?, ~ or a full stop.',
+    footer:'Your board stays in the address of this page and is not sent to any server. Dotboard is open source and unofficial: it is not made by OpenAI.',source:'Source code and format'
+  },
+  ru:{
+    yourDot:'Ваш дотс',needs:name=>name+' ждёт вас',goOn:name=>name+' может продолжать',fine:name=>name+' справляется без вас',
+    old:age=>'Этой доске уже '+age,askNew:'Попросите новую, прежде чем действовать.',
+    doing:'В работе',done:'Готово',was:'Ждали вашего ответа',yes:'Да',no:'Нет',did:'Сделано',later:'Не сейчас',
+    other:'Другое',otherLabel:'Ваш ответ',ok:'Готово',change:'Изменить',reply:'Ваши ответы',answer:'Мой ответ:',
+    copy:'Скопировать ответы',copied:name=>'Скопировано. Вставьте в чат с дотсом: '+name+'.',selected:'Текст выделен. Скопируйте его вручную.',
+    left:n=>'Осталось вопросов: '+n,all:'Вы ответили на всё',written:age=>'Написано '+age+' назад',
+    age:minutes=>minutes<60?minutes+' мин':minutes<2880?Math.floor(minutes/60)+' ч':Math.floor(minutes/1440)+' дн',
+    tagline:'Чего ждёт ваш дотс. Это пример.',
+    startTitle:'Доска для вашего дотса',
+    startWhy:'Дотс останавливается, когда ему нужно ваше слово, а вопрос лежит внутри задачи. Dotboard собирает все вопросы на одной странице и превращает нажатия в один ответ.',
+    step1:'Отправьте дотсу эту инструкцию. Достаточно одного раза.',copyInstruction:'Скопировать инструкцию',copiedInstruction:'Скопировано. Отправьте её дотсу.',readInstruction:'Сначала прочитать',
+    step2:'Напишите «доска», когда хотите посмотреть. Дотс ответит ссылкой на такую же страницу.',
+    step3:'Нажмите ответы, скопируйте их и отправьте обратно.',
+    pasteLabel:'Дотс прислал текст, а не ссылку? Вставьте его сюда.',showBoard:'Показать доску',
+    wrong:'В этом тексте нет доски. Строки должны начинаться с ?, ~ или точки.',
+    footer:'Доска хранится в адресе этой страницы и не отправляется ни на какой сервер. Dotboard – открытый неофициальный проект, OpenAI его не делала.',source:'Исходный код и формат'
+  }
+};
+const EXAMPLE={
+  en:`Bee, yellow
+? The refund letter to the airline is ready. Send it? [Send / Not yet]
+? Sign in to the bank so I can read the March statement
+~ Comparing three flats in Lisbon
+~ Watching the price of the blue lamp
+. Moved the standup to 10:30
+. Cancelled the subscription you never opened`,
+  ru:`Пчёлка, жёлтая
+? Письмо о возврате билета готово. Отправить? [Отправить / Пока нет]
+? Войдите в банк, чтобы я прочитала выписку за март
+~ Сравниваю три квартиры в Лиссабоне
+~ Слежу за ценой на синюю лампу
+. Перенесла созвон на 10:30
+. Отменила подписку, которой вы не пользовались`
+};
+const INSTRUCTION={
+  en:page=>`Keep a board for me. When I say "board", send me one link and nothing else:
+${page}#BOARD
+
+BOARD is a short text in this form, with every space written as + and every new line as %0A:
+
+Bee, yellow, 2026-12-25 14:30
+? The refund letter to the airline is ready. Send it? [Send / Not yet]
+~ Comparing three flats in Lisbon
+. Moved the standup to 10:30
+
+The first line is your name, your colour, and the date and time in my time zone.
+? is anything that waits for me: approvals, sign-ins, choices, missing details. Put short answers in brackets.
+~ is what you are working on. A full stop is what you finished since the last board.
+
+List everything that waits for me, even if you have already asked. One short line each, in the language I use with you. Never include passwords, codes or card numbers.`,
+  ru:page=>`Веди для меня доску. Когда я пишу «доска», пришли одну ссылку и ничего больше:
+${page}#ДОСКА
+
+ДОСКА – короткий текст такого вида, где каждый пробел записан как +, а каждый перенос строки как %0A:
+
+Пчёлка, жёлтая, 2026-12-25 14:30
+? Письмо о возврате билета готово. Отправить? [Отправить / Пока нет]
+~ Сравниваю три квартиры в Лиссабоне
+. Перенесла созвон на 10:30
+
+Первая строка – твоё имя, твой цвет, дата и время в моём часовом поясе.
+? – всё, что ждёт меня: разрешения, входы, выбор, недостающие сведения. Короткие ответы пиши в скобках.
+~ – над чем ты работаешь. Точка – что закончено с прошлой доски.
+
+Перечисли всё, что меня ждёт, даже если уже спрашивала. По одной короткой строке, на языке нашей переписки. Никогда не включай пароли, коды и номера карт.`
+};
+</script>
+
+<script id="page">
+'use strict';
+{
+const byId=id=>document.getElementById(id);
+const make=(tag,props={},...nodes)=>{const node=Object.assign(document.createElement(tag),props);node.append(...nodes);return node;};
+const home=location.href.split('#')[0];
+const file=document.body.dataset.board;
+const kept=new Map();
+let views=[],shown=null;
+
+async function copy(text,node){
+  try{await navigator.clipboard.writeText(text);return true;}
+  catch{getSelection().selectAllChildren(node);return false;}
+}
+function show(dot,say){
+  const name=dot.name||say.yourDot,given=new Map();
+  const eyes=[make('i',{className:'eye'}),make('i',{className:'eye'})];
+  const face=make('div',{className:'face'},...eyes),ball=make('div',{className:'ball still'},face);
+  ball.setAttribute('aria-hidden','true');
+  const room=make('div',{className:'room'}),core=make('div',{className:'core'}),rest=make('div',{className:'rest'});
+  const section=make('section',{},ball,core,rest);
+  section.style.setProperty('--dot',COLOURS[dot.colour]);
+  const old=isOld(dot,Date.now()),key=need=>dot.name+'\n'+need.text;
+  const open=()=>old?[]:dot.needs.filter(need=>!given.has(need));
+  // A board that is re-read while you answer keeps the answers to questions that are still on it.
+  for(const need of dot.needs)if(kept.has(key(need)))given.set(need,kept.get(key(need)));
+
+  function answer(need,text){
+    given.set(need,text);
+    kept.set(key(need),text);
+    draw();
+    const left=open().length;
+    byId('news').textContent=left?say.left(left):say.all;
+    (core.querySelector('.choice')||rest.querySelector('.act')).focus({preventScroll:true});
+    // The last answer lets the dot shrink: keep it in view, that is the point of the page.
+    if(!left)scrollTo({top:views.length>1?section.offsetTop:0,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});
+  }
+  function question(need){
+    const label=make('p',{className:'ask',textContent:need.text});
+    if(given.has(need)){
+      label.className='given';
+      label.append(' ',make('b',{textContent:given.get(need)}));
+      const again=make('button',{className:'again',type:'button',textContent:say.change});
+      again.addEventListener('click',()=>{given.delete(need);kept.delete(key(need));draw();});
+      return make('li',{},label,again);
+    }
+    const choices=make('div',{className:'choices'});
+    choices.setAttribute('role','group');
+    choices.setAttribute('aria-label',need.text);
+    const usual=/[?？]$/.test(need.text)?[say.yes,say.no]:[say.did,say.later];
+    for(const text of need.answers.length?need.answers:usual){
+      const button=make('button',{className:'choice',type:'button',textContent:text});
+      button.addEventListener('click',()=>answer(need,text));
+      choices.append(button);
+    }
+    const other=make('button',{className:'choice other',type:'button',textContent:say.other});
+    other.addEventListener('click',()=>{
+      const input=make('input',{type:'text',maxLength:300,enterKeyHint:'done'});
+      input.setAttribute('aria-label',say.otherLabel);
+      const form=make('form',{className:'choices'},input,make('button',{className:'choice',textContent:say.ok}));
+      form.addEventListener('submit',event=>{event.preventDefault();if(input.value.trim())answer(need,input.value.trim());});
+      choices.replaceWith(form);
+      place();
+      input.focus();
+    });
+    choices.append(other);
+    return make('li',{},label,choices);
+  }
+  const list=(title,className,items)=>items.length?[make('div',{},make('h3',{textContent:title}),make('ul',{className:'trail '+className},...items.map(text=>make('li',{},make('span',{textContent:text})))))]:[];
+  function reply(){
+    if(!given.size)return [];
+    const text=writeReply(dot,given,say),body=make('p',{textContent:text}),button=make('button',{className:'act',type:'button',textContent:say.copy});
+    button.addEventListener('click',async()=>{
+      const message=await copy(text,body)?say.copied(name):say.selected;
+      note.textContent=message;
+    });
+    const again=make('button',{className:'again',type:'button',textContent:say.change});
+    again.addEventListener('click',()=>{given.clear();kept.clear();draw();core.querySelector('.choice').focus();});
+    const note=make('p',{className:'hint'});
+    note.setAttribute('role','status');
+    return [make('div',{className:'reply'},make('h3',{textContent:say.reply}),body,make('div',{className:'send'},button,...(open().length?[]:[again])),note)];
+  }
+  function draw(){
+    const asking=open().length>0,mood=asking?'asks':old?'asleep':dot.doing.length&&!dot.needs.length?'busy':'calm';
+    section.className='dot '+mood;
+    const age=dot.time===null?null:say.age(Math.max(1,Math.floor((Date.now()-dot.time)/60000)));
+    const title=old?say.old(age):asking?say.needs(name):dot.needs.length?say.goOn(name):say.fine(name);
+    core.replaceChildren(room,make('h2',{className:'says',textContent:title}),
+      ...(old?[make('p',{className:'hint',textContent:say.askNew})]:[]),
+      ...(asking?[make('ol',{className:'needs'},...dot.needs.map(question))]:[]));
+    rest.replaceChildren(...reply(),...list(say.was,'',old?dot.needs.map(need=>need.text):[]),...list(say.doing,'',dot.doing),...list(say.done,'finished',dot.done),
+      ...(age&&!old?[make('p',{className:'quiet',textContent:say.written(age)})]:[]));
+    place();
+    look();
+    queueMicrotask(tab);
+  }
+  // The ball is the smallest circle around what it holds: every question while the dot asks, only its face otherwise.
+  function place(small=false){
+    const asking=section.classList.contains('asks')&&!small;
+    const held=(asking?core:room).getBoundingClientRect(),radius=asking?Math.hypot(held.width,held.height)/2+22:held.height/2;
+    section.style.setProperty('--bleed',asking?Math.max(0,radius-held.height/2)+'px':'0px');
+    const origin=section.getBoundingClientRect(),box=(asking?core:room).getBoundingClientRect(),spot=room.getBoundingClientRect();
+    const left=box.left-origin.left+box.width/2-radius,top=box.top-origin.top+box.height/2-radius;
+    Object.assign(ball.style,{left:left+'px',top:top+'px',width:2*radius+'px',height:2*radius+'px'});
+    face.style.top=spot.top-origin.top-top+(asking?6:spot.height/2)+'px';
+  }
+  function look(point){
+    const target=point?null:core.querySelector('.choice')||rest.querySelector('.trail');
+    if(!point&&!target)return;
+    const to=point||(box=>({x:box.left+box.width/2,y:box.top}))(target.getBoundingClientRect());
+    for(const eye of eyes){
+      const box=eye.getBoundingClientRect(),dx=to.x-box.left-box.width/2,dy=to.y-box.top-box.height/2,far=Math.hypot(dx,dy)||1,reach=Math.min(1,far/160);
+      eye.style.setProperty('--x',dx/far*reach*26+'%');
+      eye.style.setProperty('--y',dy/far*reach*30+'%');
+    }
+  }
+  draw();
+  // Start small and swell once. A background tab gets no animation frames, so a timer settles the size there.
+  function wake(){
+    let grown=false;
+    const grow=()=>{if(grown)return;grown=true;ball.classList.remove('still');place();look();};
+    place(true);
+    requestAnimationFrame(()=>requestAnimationFrame(grow));
+    setTimeout(grow,250);
+  }
+  return {section,place,look,wake,
+    title:()=>section.querySelector('.says').textContent,asks:()=>open().length>0};
+}
+function tab(){
+  const main=views.find(view=>view.asks())||views[0];
+  if(!main)return;
+  document.title=main.title();
+  const colour=getComputedStyle(main.section).getPropertyValue('--dot'),r=main.asks()?16:9;
+  const eye=x=>`<ellipse cx="${x}" cy="15" rx="${r/5}" ry="${r/3.6}"/>`;
+  document.querySelector('link[rel=icon]').href='data:image/svg+xml,'+encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="16" r="${r}" fill="${colour}"/>${eye(16-r/3)}${eye(16+r/3)}</svg>`);
+}
+function open(text,example=false){
+  const dots=readBoard(text);
+  if(!dots.length)return false;
+  if(text===shown)return true;
+  shown=text;
+  const language=russian(text)?'ru':'en';
+  speak(language);
+  views=dots.map(dot=>show(dot,SAY[language]));
+  byId('board').replaceChildren(...views.map(view=>view.section));
+  for(const view of views)view.wake();
+  document.querySelector('header .quiet').hidden=byId('start').hidden=!example;
+  return true;
+}
+function speak(language){
+  document.documentElement.lang=language;
+  for(const node of document.querySelectorAll('[data-say]'))node.textContent=SAY[language][node.dataset.say];
+  byId('instruction').textContent=INSTRUCTION[language](home);
+}
+const mine=()=>(navigator.language||'en').startsWith('ru')?'ru':'en';
+async function route(){
+  shown=null;
+  if(location.hash.length>1&&open(fromLink(location.hash)))return;
+  if(!file||!await follow())open(EXAMPLE[mine()],true);
+}
+// For a private copy of this page: <body data-board="board.txt"> shows that file and re-reads it once a minute.
+async function follow(){
+  try{
+    const response=await fetch(file,{cache:'no-store'});
+    return response.ok&&location.hash.length<2&&open(await response.text());
+  }catch{return shown!==null;/* offline: keep the last board */}
+}
+byId('copy-instruction').addEventListener('click',async event=>{
+  const text=byId('instruction');
+  if(!text.parentElement.open&&!navigator.clipboard)text.parentElement.open=true;
+  const done=await copy(text.textContent,text),say=SAY[document.documentElement.lang];
+  if(!done)text.parentElement.open=true;
+  event.target.textContent=done?say.copiedInstruction:say.selected;
+});
+byId('paste').addEventListener('submit',event=>{
+  event.preventDefault();
+  const text=byId('text').value,found=readBoard(text).length>0,say=SAY[document.documentElement.lang];
+  byId('wrong').hidden=found;
+  byId('wrong').textContent=found?'':say.wrong;
+  if(found){location.hash=toLink('',text);scrollTo(0,0);}
+});
+addEventListener('hashchange',route);
+addEventListener('resize',()=>views.forEach(view=>{view.place();view.look();}));
+addEventListener('pointermove',event=>{if(event.pointerType==='mouse')views.forEach(view=>view.look({x:event.clientX,y:event.clientY}));},{passive:true});
+route();
+if(file)setInterval(()=>{if(document.visibilityState==='visible'&&location.hash.length<2)follow();},60000);
+}
+</script>
+</body>
+</html>

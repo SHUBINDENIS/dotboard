@@ -1,0 +1,15 @@
+{
+  "name": "dotboard",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A dashboard for dots. See what yours is waiting for and answer everything in one go.",
+  "license": "MIT",
+  "repository": "github:SHUBINDENIS/dotboard",
+  "homepage": "https://shubindenis.github.io/dotboard/",
+  "engines": {"node": ">=22"},
+  "scripts": {
+    "test": "node --test",
+    "seal": "node tools/seal.mjs",
+    "pictures": "node tools/pictures.mjs"
+  }
+}
